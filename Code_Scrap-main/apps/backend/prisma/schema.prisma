@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Scraper {
+  id                    String        @id @default(cuid())
+  name                  String
+  brightDataCollectorId String
+  targetUrl             String
+  description           String?
+  expectedSchema        Json
+  status                String
+  healthScore           Float
+  currentVersion        String
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  runs                 ScrapeRun[]
+  healthLogs           HealthLog[]
+  healingAttempts      HealingAttempt[]
+  versions             ScraperVersion[]
+  dataQualityMetrics   DataQualityMetric[]
+  deadLetterJobs       DeadLetterJob[]
+}
+
+model ScrapeRun {
+  id                  String             @id @default(cuid())
+  scraperId           String
+  status              String
+  startedAt           DateTime           @default(now())
+  completedAt         DateTime?
+  recordCount         Int?
+  validRecordCount    Int?
+  invalidRecordCount  Int?
+  healthScore         Float?
+  error               String?
+  executionMetadata   Json?
+  scraper             Scraper            @relation(fields: [scraperId], references: [id])
+
+  healthLogs          HealthLog[]
+  dataQualityMetrics  DataQualityMetric[]
+}
+
+model HealthLog {
+  id              String       @id @default(cuid())
+  scraperId       String
+  scrapeRunId     String?
+  status          String
+  healthScore     Float
+  failureType     String?
+  severity        String?
+  affectedFields  String[]
+  evidence        Json?
+  diagnosis       String?
+  createdAt       DateTime      @default(now())
+
+  scraper         Scraper       @relation(fields: [scraperId], references: [id])
+  scrapeRun       ScrapeRun?    @relation(fields: [scrapeRunId], references: [id])
+  healingAttempts HealingAttempt[]
+}
+
+model HealingAttempt {
+  id                   String     @id @default(cuid())
+  scraperId            String
+  healthLogId          String?
+  attemptNumber        Int
+  prompt               String
+  promptStrategy       String
+  brightDataJobId      String?
+  status               String
+  beforeHealthScore    Float?
+  afterHealthScore     Float?
+  failureReason        String?
+  startedAt            DateTime   @default(now())
+  completedAt          DateTime?
+
+  scraper              Scraper    @relation(fields: [scraperId], references: [id])
+  healthLog            HealthLog? @relation(fields: [healthLogId], references: [id])
+}
+
+model ScraperVersion {
+  id                        String    @id @default(cuid())
+  scraperId                 String
+  version                   String
+  configuration             Json
+  createdAt                 DateTime  @default(now())
+  createdFromHealingAttempt String?
+  status                    String
+  healthScore               Float
+
+  scraper                   Scraper   @relation(fields: [scraperId], references: [id])
+}
+
+model DataQualityMetric {
+  id             String    @id @default(cuid())
+  scraperId      String
+  scrapeRunId    String?
+  metric         String
+  value          Float
+  baselineValue  Float?
+  deviation      Float?
+  status         String
+  createdAt      DateTime  @default(now())
+
+  scraper        Scraper   @relation(fields: [scraperId], references: [id])
+  scrapeRun      ScrapeRun? @relation(fields: [scrapeRunId], references: [id])
+}
+
+model DeadLetterJob {
+  id             String    @id @default(cuid())
+  originalJobId  String
+  scraperId      String?
+  reason         String
+  failureCount   Int
+  lastError      String?
+  createdAt      DateTime  @default(now())
+
+  scraper        Scraper?  @relation(fields: [scraperId], references: [id])
+}
